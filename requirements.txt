@@ -1,0 +1,10 @@
+fastapi==0.141.1
+uvicorn[standard]==0.53.0
+sqlmodel==0.0.47
+jinja2==3.1.6
+httpx==0.28.1
+openai==3.19.2
+python-multipart==0.0.32
+pytest==9.1.1
+pillow==12.3.0
+tenacity==9.1.4

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}登录 — 清霜书签{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block body %}
+<main class="auth-page">
+  <div class="auth-card">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+      </svg>
+      <h1>清霜书签</h1>
+      <p class="tagline">基于 LLM 自动整理你的书签</p>
+    </div>
+
+    <form id="login-form" class="auth-form" method="post" action="/login">
+      <input type="hidden" name="action" value="send_code">
+      <div class="field">
+        <label for="email">邮箱</label>
+        <input type="email" name="email" id="email" value="{{ email }}" required placeholder="you@example.com"
+               {% if step == '2' %}readonly{% endif %}>
+      </div>
+      <div id="step-code" class="field {% if step != '2' %}hidden{% endif %}">
+        <label for="code">登录码</label>
+        <input type="text" name="code" id="code" required placeholder="6 位登录码" maxlength="6" autocomplete="one-time-code">
+      </div>
+      <button class="btn primary block" type="button" id="btn-send">{{ '重新发送' if step == '2' else '发送登录码' }}</button>
+      <button class="btn primary block hidden" type="button" id="btn-login">登录</button>
+    </form>
+
+    <p class="hint muted">未注册的邮箱将自动创建账号 · 登录码 5 分钟内有效</p>
+    <p class="msg err hidden" id="login-err"></p>
+  </div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const sendBtn = $('#btn-send'), loginBtn = $('#btn-login'), errEl = $('#login-err');
+const emailEl = $('#email'), codeEl = $('#code');
+let timer = null;
+const RETRY_SEC = 60;
+
+function showErr(msg) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+function clearErr() { errEl.classList.add('hidden'); }
+
+async function sendCode() {
+  clearErr();
+  const email = emailEl.value.trim();
+  if (!email) { showErr('请输入邮箱'); return; }
+  const resp = await fetch('/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
+    body: new URLSearchParams({ action: 'send_code', email }),
+  });
+  const data = await resp.json();
+  if (!data.ok) { showErr(data.error); return; }
+  emailEl.setAttribute('readonly', '');
+  $('#step-code').classList.remove('hidden');
+  loginBtn.classList.remove('hidden');
+  startCountdown();
+}
+
+function startCountdown() {
+  clearTimeout(timer);
+  sendBtn.disabled = true;
+  let sec = RETRY_SEC;
+  const tick = () => {
+    if (sec > 0) {
+      sendBtn.textContent = `${sec} 秒后可重新发送`;
+      sec--;
+      timer = setTimeout(tick, 1000);
+    } else {
+      sendBtn.textContent = '重新发送';
+      sendBtn.disabled = false;
+    }
+  };
+  tick();
+}
+
+async function doLogin() {
+  clearErr();
+  const resp = await fetch('/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
+    body: new URLSearchParams({ action: 'login', email: emailEl.value.trim(), code: codeEl.value.trim() }),
+  });
+  const data = await resp.json();
+  if (!data.ok) { showErr(data.error); return; }
+  location.href = '/';
+}
+
+sendBtn.addEventListener('click', sendCode);
+loginBtn.addEventListener('click', doLogin);
+{% if step == '2' %}startCountdown(); loginBtn.classList.remove('hidden');{% endif %}
+</script>
+{% endblock %}

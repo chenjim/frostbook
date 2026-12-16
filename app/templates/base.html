@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+{% block seo_meta %}
+<title>{% block title %}清霜书签 — 本地自托管的 LLM 智能书签管理{% endblock %}</title>
+<meta name="description" content="{% block description %}清霜书签是本地自托管的智能书签管理工具，基于 LLM 自动分类整理，支持 Chrome/Edge/Firefox 一键导入、URL 秒级添加、多用户隔离与 Docker 部署，数据完全私有。{% endblock %}">
+<meta name="keywords" content="{% block keywords %}清霜书签,书签管理,书签分类,Chrome书签,LLM分类,自托管,标签管理,书签导入,书签整理{% endblock %}">
+<meta name="author" content="清霜书签">
+<meta name="robots" content="{% block robots %}index, follow{% endblock %}">
+<link rel="canonical" href="{% block canonical %}{{ request.url }}{% endblock %}">
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:site_name" content="清霜书签">
+<meta property="og:title" content="{% block og_title %}清霜书签 — 导入即分类，告别手动整理{% endblock %}">
+<meta property="og:description" content="{% block og_description %}基于 LLM 的本地自托管书签管理，支持浏览器书签一键导入、智能去重与保守分类，URL 秒级添加，数据完全私有。{% endblock %}">
+<meta property="og:url" content="{{ request.url }}">
+<meta property="og:image" content="{{ request.base_url }}static/img/book-prview.jpg">
+<!-- Twitter -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{% block twitter_title %}清霜书签 — 导入即分类{% endblock %}">
+<meta name="twitter:description" content="{% block twitter_description %}LLM 自动分类的自托管书签导航，导入即整理，URL 秒级补全。{% endblock %}">
+<meta name="twitter:image" content="{{ request.base_url }}static/img/book-prview.jpg">
+<link rel="icon" href="/static/img/favicon.svg?v=20260911b" type="image/svg+xml">
+{% endblock %}
+<script>try{var s=localStorage.getItem("theme");var p=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var t=s==="dark"||s==="light"?s:p;document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/static/style.css?v=20260904">
+<script src="/static/theme.js?v=20260904"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "清霜书签",
+  "description": "本地自托管的 LLM 智能书签管理工具，支持浏览器书签一键导入、自动去重与保守分类。",
+  "url": "{{ request.base_url }}",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "All",
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CNY"},
+  "featureList": ["浏览器书签导入", "LLM 自动分类", "URL 秒级添加", "多用户隔离", "Docker 自托管", "HTML/JSON 导出"]
+}
+</script>
+<!-- 百度统计 -->
+<script>
+var _hmt = _hmt || [];
+(function() {
+  var hm = document.createElement("script");
+  hm.src = "https://hm.baidu.com/hm.js?48bdf043acc32c2d86f63527f7d92bfa";
+  var s = document.getElementsByTagName("script")[0];
+  s.parentNode.insertBefore(hm, s);
+})();
+</script>
+</head>
+<body>
+{% block body %}{% endblock %}
+</body>
+</html>

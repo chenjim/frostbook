@@ -1,0 +1,1581 @@
+{% extends "base.html" %}
+{% block title %}{% if default %}{{ default_title }}{% else %}导航页 — 清霜书签{% endif %}{% endblock %}
+{% block description %}{% if default %}{{ default_description }}{% endif %}{% endblock %}
+{% block keywords %}{% if default %}{{ default_keywords }}{% endif %}{% endblock %}
+{% block og_title %}{% if default %}{{ default_og_title }}{% endif %}{% endblock %}
+{% block og_description %}{% if default %}{{ default_og_description }}{% endif %}{% endblock %}
+{% block robots %}{% if default %}index, follow{% else %}noindex, nofollow{% endif %}{% endblock %}
+{% block body %}
+<div class="topbar">
+  <div class="topbar-inner">
+    <button id="theme-toggle" class="btn icon-btn" title="切换主题" aria-label="切换主题">
+      <svg id="theme-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+    </button>
+    <div class="notice" id="notice">{{ notice }}</div>
+    <input id="search" class="search" type="search" placeholder="搜索标题 / 拼音首字母 / 全拼">
+    {% if not default %}
+    <button id="btn-add" class="btn">新增</button>
+    <button id="btn-import" class="btn">导入</button>
+    <div class="user-menu-wrap">
+      <button id="user-menu-trigger" class="avatar-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="用户菜单" title="{{ user }}">
+        {% if user %}<span class="avatar" aria-hidden="true">{{ user[0]|upper }}</span>{% else %}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg>{% endif %}
+      </button>
+      <div id="user-menu" class="user-menu" role="menu" hidden>
+        <div class="user-menu-head" title="{{ user }}">{{ user }}</div>
+        <button class="user-menu-item" role="menuitem" id="menu-add" type="button">新增</button>
+        <button class="user-menu-item" role="menuitem" id="menu-import" type="button">导入</button>
+        <div class="user-menu-divider"></div>
+        <button class="user-menu-item" role="menuitem" id="menu-trash" type="button">回收站</button>
+        <button class="user-menu-item" role="menuitem" id="menu-check" type="button">检测死链</button>
+        <button class="user-menu-item" role="menuitem" id="menu-reorganize" type="button">自动整理</button>
+        <div class="user-menu-divider"></div>
+        <a class="user-menu-item" role="menuitem" href="/api/export?format=html">导出 HTML</a>
+        <a class="user-menu-item" role="menuitem" href="/api/export?format=json">导出 JSON</a>
+        <div class="user-menu-divider"></div>
+        {% if is_admin %}<a class="user-menu-item" role="menuitem" href="/admin">管理后台</a>{% endif %}
+        <a class="user-menu-item" role="menuitem" href="/about">关于</a>
+        <div class="user-menu-divider"></div>
+        <button class="user-menu-item danger" role="menuitem" id="menu-clear-bookmarks" type="button">清空书签</button>
+        <button class="user-menu-item danger" role="menuitem" id="menu-delete-account" type="button">删除账号</button>
+        <div class="user-menu-divider"></div>
+        <form method="post" action="/logout" style="margin:0"><button class="user-menu-item danger" role="menuitem" type="submit">登出</button></form>
+      </div>
+    </div>
+    {% else %}
+    <a class="btn" href="/about">关于</a>
+    <a class="btn primary" href="/login">登录</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if job and job.status in ('pending', 'processing') %}
+<div class="import-bar">
+  {% if job.job_type == 'reorganize' %}整理中{% elif job.job_type == 'embed' %}索引中{% elif job.job_type == 'describe' %}补描述中{% else %}分类中{% endif %}：<span id="job-progress">{{ job.processed }} / {{ job.total }}</span>
+  <div class="progress"><div id="job-bar" style="width:0%"></div></div>
+</div>
+{% endif %}
+
+<div class="scroll-area">
+{% if default %}<div class="login-hint"><span>这里展示的是系统精选的默认书签，仅供预览。登录后导入并管理你自己的书签</span></div>{% endif %}
+{% if notice %}<div class="notice-bar" id="notice-bar"><div class="notice notice--bar">{{ notice }}</div></div>{% endif %}
+<main class="page">
+  {% if default %}<h1 class="sr-only">清霜书签 — 精选常用站点导航</h1>{% endif %}
+  {% if not default and embedding_enabled %}
+  <section id="ai-results" class="ai-results" style="display:none;" aria-live="polite">
+    <div class="ai-head">
+      <span class="ai-badge">✦ AI 语义匹配</span>
+      <span id="ai-status" class="muted"></span>
+      <button id="ai-describe-btn" class="btn small" type="button" style="display:none;">补描述</button>
+      <button id="ai-reindex-btn" class="btn small" type="button" style="display:none;">建索引</button>
+    </div>
+    <div id="ai-cards" class="cards"></div>
+  </section>
+  {% endif %}
+  {% for g in groups %}
+  <section class="group" data-name="{{ g.name }}" data-category-id="{{ g.id }}">
+    <h2 title="单击收起/展开">{% if not default %}<span class="drag-handle cat-drag-handle" title="拖动排序" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg></span>{% endif %}{{ g.name }}{% if not default %}<button class="cat-edit" data-act="cat-edit" data-cat-id="{{ g.id }}" title="重命名分类">✎</button>{% endif %}<span class="collapse-icon" title="单击收起/展开">▾</span></h2>
+    <div class="cards">
+      {% for b in g.bookmarks %}
+      <div class="card" data-id="{{ b.id }}" data-title="{{ b.title }}" data-url="{{ b.url }}"
+           data-cat="{{ g.name }}" data-desc="{{ b.description or '' }}">
+        {% if not default %}<span class="drag-handle card-drag-handle" title="拖动排序" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>{% endif %}
+        <a href="{{ b.url }}" target="_blank" rel="noopener noreferrer"
+           title="{{ b.description or b.url }}">
+          <img src="{{ b.icon or '/static/img/favicon-placeholder.svg' }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/img/favicon-placeholder.svg'">
+          <span>{{ b.title }}</span>
+        </a>
+        {% if not default %}
+        <div class="card-actions">
+          <button class="act" data-act="edit" title="编辑">✎</button>
+          <button class="act" data-act="del" title="删除">✕</button>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  {% if uncategorized %}
+  <section class="group" data-name="" data-category-id="">
+    <h2 title="单击收起/展开">未分类<span class="collapse-icon" title="单击收起/展开">▾</span></h2>
+    <div class="cards">
+      {% for b in uncategorized %}
+      <div class="card" data-id="{{ b.id }}" data-title="{{ b.title }}" data-url="{{ b.url }}"
+           data-cat="" data-desc="{{ b.description or '' }}">
+        <span class="drag-handle card-drag-handle" title="拖动排序" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>
+        <a href="{{ b.url }}" target="_blank" rel="noopener noreferrer"
+           title="{{ b.description or b.url }}">
+          <img src="{{ b.icon or '/static/img/favicon-placeholder.svg' }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/img/favicon-placeholder.svg'">
+          <span>{{ b.title }}</span>
+        </a>
+        <div class="card-actions">
+          <button class="act" data-act="edit" title="编辑">✎</button>
+          <button class="act" data-act="del" title="删除">✕</button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if not groups and not uncategorized %}
+  <p class="muted center">还没有书签。点击「新增」快速添加，或「导入」导入浏览器书签。</p>
+  {% endif %}
+</main>
+</div>
+
+<!-- 新增 / 编辑弹窗 -->
+<div class="modal hidden" id="modal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="modal-title">新增书签</h3>
+      <button class="modal-close" data-close title="关闭">✕</button>
+    </div>
+    <form id="bm-form">
+      <input type="hidden" name="id">
+      <div class="field">
+        <label for="f-url">URL</label>
+        <input id="f-url" type="url" name="url" required placeholder="https://…">
+      </div>
+      <div class="field">
+        <label for="f-title">标题</label>
+        <input id="f-title" type="text" name="title" maxlength="60" placeholder="留空则自动补全">
+      </div>
+      <div class="field">
+        <label for="f-cat">分类</label>
+        <input id="f-cat" type="text" name="category" list="category-list" maxlength="10" placeholder="选择已有分类或输入新分类">
+        <datalist id="category-list">
+          {% for c in categories %}<option value="{{ c }}">{% endfor %}
+        </datalist>
+      </div>
+      <div class="field">
+        <label for="f-desc">描述（可选，供 AI 搜索）</label>
+        <textarea id="f-desc" name="description" rows="2" maxlength="120" placeholder="一句话描述页面内容，留空则自动补全"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close>取消</button>
+        <button type="submit" class="btn primary">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 回收站弹窗（Dialog，非独立页面） -->
+<div class="modal hidden" id="trash-modal">
+  <div class="modal-box trash-modal-box">
+    <div class="modal-head">
+      <h3>回收站 <span class="muted" style="font-weight:400;font-size:12px;">30天后自动彻底删除 · 最多100条</span></h3>
+      <button class="modal-close" data-close title="关闭">✕</button>
+    </div>
+    <div class="trash-toolbar">
+      <span class="muted" id="trash-count-text"></span>
+      <div class="trash-actions">
+        <button id="trash-restore-all" class="btn small">一键还原</button>
+        <button id="trash-clear" class="btn small">一键清空</button>
+      </div>
+    </div>
+    <div id="trash-list" class="trash-list trash-list--scroll"></div>
+    <p id="trash-empty" class="muted center" style="display:none;padding:16px 0;">回收站为空。</p>
+  </div>
+</div>
+
+<!-- 死链检测弹窗：后端扫描，只列失效书签（错误码 + 标题），可点开核实/删除 -->
+<div class="modal hidden" id="check-modal">
+  <div class="modal-box check-modal-box">
+    <div class="modal-head">
+      <h3>死链检测 <span class="muted" style="font-weight:400;font-size:12px;">后端扫描全部书签，识别失效 URL</span></h3>
+      <button class="modal-close" data-close title="关闭">✕</button>
+    </div>
+    <div class="check-progress" id="check-progress" style="display:none;">
+      <p class="muted">扫描中：<span id="check-progress-text">0 / 0</span></p>
+      <div class="progress"><div id="check-bar" style="width:0%"></div></div>
+    </div>
+    <div class="check-toolbar">
+      <span class="muted" id="check-count-text"></span>
+      <div class="trash-actions">
+        <button id="check-rescan" class="btn small">开始扫描</button>
+      </div>
+    </div>
+    <div id="check-list" class="trash-list trash-list--scroll"></div>
+    <p id="check-empty" class="muted center" style="display:none;padding:16px 0;">全部可达，未发现失效链接。</p>
+  </div>
+</div>
+
+<!-- 通用确认弹窗（替代原生 confirm，统一样式） -->
+<div class="modal hidden" id="confirm-modal">
+  <div class="modal-box confirm-box">
+    <div class="confirm-icon" id="confirm-icon">!</div>
+    <h3 id="confirm-title">确认操作</h3>
+    <p id="confirm-desc" class="muted"></p>
+    <div class="modal-actions" style="justify-content:center;gap:10px;margin-top:16px;">
+      <button id="confirm-cancel" class="btn">取消</button>
+      <button id="confirm-ok" class="btn primary">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- 导入弹窗 -->
+<div class="modal hidden" id="import-modal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>导入书签</h3>
+      <button class="modal-close" data-close title="关闭">✕</button>
+    </div>
+    <p class="muted">支持 Chrome / Edge / Firefox 导出的 HTML 或 JSON，单个文件 ≤ 1MB。</p>
+    <form id="import-form">
+      <input type="file" name="file" accept=".html,.json,text/html,application/json" required>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close>取消</button>
+        <button type="submit" class="btn primary">上传并分类</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 自动整理弹窗：LLM 推荐分类方案（保留现有 + 补充推荐），用户确认后全量重分类 -->
+<div class="modal hidden" id="reorganize-modal">
+  <div class="modal-box reorganize-modal-box">
+    <div class="modal-head">
+      <h3>自动整理书签</h3>
+      <button class="modal-close" data-close title="关闭">✕</button>
+    </div>
+    <div id="reorg-loading" class="center" style="padding:24px 0;">
+      <p class="muted">正在分析书签…</p>
+    </div>
+    <div id="reorg-config" style="display:none;">
+      <p class="muted">将重新归类全部 <span id="reorg-total">0</span> 条书签，请确认分类方案：</p>
+      <div class="reorg-categories" id="reorg-cat-list"></div>
+      <div class="reorg-add">
+        <input id="reorg-new-cat" type="text" placeholder="添加分类（≤10字）" maxlength="10">
+        <button id="reorg-add-btn" class="btn small" type="button">+ 添加</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close>取消</button>
+        <button id="reorg-start" class="btn primary" type="button">开始整理</button>
+      </div>
+    </div>
+    <div id="reorg-progress" style="display:none;">
+      <p class="muted">整理中：<span id="reorg-progress-text">0 / 0</span></p>
+      <div class="progress"><div id="reorg-bar" style="width:0%"></div></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" integrity="sha384-BSxuMLxX+FCbTdYec3TbXlnMGEEM2QXTFdtDaveen71o+jswm2J36+xFqp8k4VHM" crossorigin="anonymous"></script>
+<script src="/static/pinyin.js?v=20260828k"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+
+// 主题切换（图标随当前状态变化：浅色显月亮、深色显太阳）
+const SUN_ICON = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
+const MOON_ICON = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+function updateThemeIcon() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  $('#theme-icon').innerHTML = dark ? SUN_ICON : MOON_ICON;
+}
+window.addEventListener('DOMContentLoaded', updateThemeIcon);
+$('#theme-toggle').addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  window.__setTheme(dark ? 'light' : 'dark');
+  updateThemeIcon();
+});
+
+// 首页默认书签提示横幅：滚动后隐藏，本次会话（内存）不再显示，刷新后重新出现
+(function(){
+  const hint = document.querySelector('.login-hint');
+  if (!hint) return;
+  const scroller = hint.closest('.scroll-area');
+  if (!scroller) return;
+  let hidden = false;
+  scroller.addEventListener('scroll', () => {
+    if (hidden || scroller.scrollTop <= 0) return;
+    hidden = true;
+    hint.style.display = 'none';
+  }, { passive: true });
+})();
+
+// 搜索过滤（标题 / URL / 分类名 / 拼音首字母 / 全拼 / URL子序列匹配）
+function _isSubsequence(str, pattern) {
+  // 判断 pattern 是否是 str 的子序列（顺序包含但不必连续）
+  // 例如：'aa' 是 'analysis' 的子序列（a...a），'abc' 是 'adbec' 的子序列
+  let i = 0;
+  for (const ch of str) {
+    if (ch === pattern[i]) {
+      i++;
+      if (i === pattern.length) return true;
+    }
+  }
+  return i === pattern.length;
+}
+function _preparePinyin() {
+  if (!window.__pinyin) return;
+  document.querySelectorAll('.card').forEach((card) => {
+    const t = card.dataset.title || '';
+    // 多音字返回 '|' 分隔的多变体，全拼与首字母分别缓存
+    card.dataset.py = window.__pinyin.toPinyinFull(t);
+    card.dataset.pyInitials = window.__pinyin.toPinyinInitials(t);
+  });
+}
+_preparePinyin();
+// 搜索过滤（标题 / URL / 分类名 / 拼音首字母 / 全拼 / URL子序列匹配）；供搜索框与局部新增卡片复用
+function applySearchFilter(){
+  const q = $('#search').value.trim().toLowerCase();
+  const qNorm = q.replace(/\s+/g, '');
+  
+  // 第一遍：判断每个分类是否整体匹配
+  const matchedGroups = new Set();
+  document.querySelectorAll('.group').forEach((g) => {
+    const catName = (g.dataset.name || '').toLowerCase();
+    if (catName && (catName.includes(q) || (q && _isSubsequence(catName, q)))) {
+      matchedGroups.add(g);
+    }
+  });
+  
+  // 第二遍：逐个书签匹配（分类已匹配的跳过，直接全显示）
+  document.querySelectorAll('.card').forEach((card) => {
+    const group = card.closest('.group');
+    if (matchedGroups.has(group)) {
+      card.style.display = '';
+      return;
+    }
+    
+    let hit = !q;
+    if (!hit) {
+      const title = (card.dataset.title || '').toLowerCase();
+      const url = (card.dataset.url || '').toLowerCase();
+      // 先尝试直接包含匹配（性能最好）
+      if (title.includes(q) || url.includes(q)) hit = true;
+      // 再尝试子序列匹配（URL 域名部分）
+      else if (q.length >= 2) {
+        try {
+          const domain = new URL(card.dataset.url).hostname.replace(/^www\./i, '').toLowerCase();
+          if (_isSubsequence(domain, q)) hit = true;
+        } catch {}
+      }
+      // 最后尝试拼音匹配
+      if (!hit && qNorm) {
+        const py = card.dataset.py || '';
+        const pyIni = card.dataset.pyInitials || '';
+        if (py && py.split('|').some(v => v.includes(qNorm))) hit = true;
+        else if (pyIni && pyIni.split('|').some(v => v.includes(qNorm))) hit = true;
+      }
+    }
+    card.style.display = hit ? '' : 'none';
+  });
+  
+  // 第三遍：隐藏全部书签不可见的分类
+  document.querySelectorAll('.group').forEach((g) => {
+    const visible = [...g.querySelectorAll('.card')].some((c) => c.style.display !== 'none');
+    g.style.display = visible ? '' : 'none';
+  });
+}
+$('#search').addEventListener('input', applySearchFilter);
+
+// 单击分类收起/展开（整个 h2，本地持久化，平滑）— 单击 h2 空白处或单击箭头收起/展开
+(function(){
+  const key = 'collapsed:' + ((document.querySelector('.user-menu-head')?.textContent||document.querySelector('#user-menu-trigger')?.title||'').trim() || 'anon');
+    function load(){ try{ return JSON.parse(localStorage.getItem(key)||'[]'); }catch(e){ return []; } }
+    function save(ids){ try{ localStorage.setItem(key, JSON.stringify(ids)); }catch(e){} }
+    function apply(){
+      const ids=new Set(load().map(String));
+      // 首屏应用折叠状态时禁用过渡，避免初始加载闪动
+      document.querySelectorAll('.group .cards').forEach(c=>{ c.style.transition='none'; });
+      document.querySelectorAll('.group[data-category-id]').forEach(g=>{
+        const id=g.dataset.categoryId;
+        if(id && ids.has(id)) g.classList.add('collapsed');
+        else g.classList.remove('collapsed');
+        const h2=g.querySelector('h2');
+        if(h2) h2.setAttribute('aria-expanded', String(!g.classList.contains('collapsed')));
+      });
+      // 强制回流后恢复过渡
+      void document.body.offsetHeight;
+      document.querySelectorAll('.group .cards').forEach(c=>{ c.style.transition=''; });
+    }
+    try{ apply(); }catch(e){ console.error('collapse apply', e); }
+    function toggleGroup(group){
+      if(!group) return;
+      const cards=group.querySelector('.cards');
+      const isCollapsed=group.classList.contains('collapsed');
+      // 折叠B时保持B的位置不变：以B的顶部为锚点，精确高度过渡 + 禁用滚动锚定
+      if(cards){
+        cards.style.transition='';
+        if(isCollapsed){
+          // 展开：B的标题不动，下方内容下移
+          group.classList.remove('collapsed');
+          const h2=group.querySelector('h2');
+          if(h2) h2.setAttribute('aria-expanded','true');
+          const target=cards.scrollHeight;
+          cards.style.maxHeight='0px';
+          cards.style.opacity='0';
+          void cards.offsetHeight;
+          cards.style.transition='max-height .32s ease, opacity .24s ease';
+          cards.style.maxHeight=target+'px';
+          cards.style.opacity='1';
+          const onEnd=(e)=>{
+            if(e.propertyName!=='max-height') return;
+            cards.style.maxHeight='';
+            cards.style.opacity='';
+            cards.style.transition='';
+            cards.removeEventListener('transitionend', onEnd);
+          };
+          cards.addEventListener('transitionend', onEnd);
+        }else{
+          // 收起：B不动，下方上移
+          const cur=cards.scrollHeight;
+          cards.style.maxHeight=cur+'px';
+          cards.style.opacity='1';
+          void cards.offsetHeight;
+          cards.style.transition='max-height .32s ease, opacity .24s ease';
+          requestAnimationFrame(()=>{
+            group.classList.add('collapsed');
+            const h2=group.querySelector('h2');
+            if(h2) h2.setAttribute('aria-expanded','false');
+            cards.style.maxHeight='0px';
+            cards.style.opacity='0';
+          });
+          const onEnd=(e)=>{
+            if(e.propertyName!=='max-height') return;
+            cards.style.maxHeight='';
+            cards.style.opacity='';
+            cards.style.transition='';
+            cards.removeEventListener('transitionend', onEnd);
+          };
+          cards.addEventListener('transitionend', onEnd);
+        }
+      }else{
+        group.classList.toggle('collapsed');
+        const h2=group.querySelector('h2');
+        if(h2) h2.setAttribute('aria-expanded', String(!group.classList.contains('collapsed')));
+      }
+      const ids=[...document.querySelectorAll('.group.collapsed[data-category-id]')].map(g=>g.dataset.categoryId).filter(Boolean);
+      // 若本次是展开，需在动画结束后以最终状态为准；立即保存亦可，动画结束再校正一次
+      save(ids);
+      if(cards){
+        const fixSave=()=>{
+          const ids2=[...document.querySelectorAll('.group.collapsed[data-category-id]')].map(g=>g.dataset.categoryId).filter(Boolean);
+          save(ids2);
+        };
+        setTimeout(fixSave, 360);
+      }
+    }
+  document.querySelectorAll('.group h2').forEach(h2=>{
+    h2.addEventListener('click', (e)=>{
+      if(e.target.closest('.cat-drag-handle') || e.target.closest('.cat-edit') || e.target.closest('.collapse-icon')) return;
+      const group=h2.closest('.group');
+      toggleGroup(group);
+    });
+  });
+    document.querySelectorAll('.collapse-icon').forEach(icon=>{
+      icon.addEventListener('click', (e)=>{
+        e.stopPropagation();
+        e.preventDefault();
+        const group=icon.closest('.group');
+        toggleGroup(group);
+      });
+    });
+    const searchEl=$('#search');
+  let saved=null;
+  searchEl?.addEventListener('input', ()=>{
+    const q=searchEl.value.trim();
+    if(q){
+      if(saved===null) saved=load();
+      document.querySelectorAll('.group .cards').forEach(c=>{ c.style.transition='none'; });
+      document.querySelectorAll('.group.collapsed').forEach(g=> g.classList.remove('collapsed'));
+      void document.body.offsetHeight;
+      document.querySelectorAll('.group .cards').forEach(c=>{ c.style.transition=''; });
+    } else if(saved!==null){
+      const ids=new Set(saved.map(String));
+      document.querySelectorAll('.group .cards').forEach(c=>{ c.style.transition='none'; });
+      document.querySelectorAll('.group[data-category-id]').forEach(g=>{
+        const id=g.dataset.categoryId;
+        if(id && ids.has(id)) g.classList.add('collapsed'); else g.classList.remove('collapsed');
+        const h2=g.querySelector('h2');
+        if(h2) h2.setAttribute('aria-expanded', String(!g.classList.contains('collapsed')));
+      });
+      void document.body.offsetHeight;
+      document.querySelectorAll('.group .cards').forEach(c=>{ c.style.transition=''; });
+      saved=null;
+    }
+  });
+})();
+
+// 弹窗开关
+function openModal(el) { el.classList.remove('hidden'); }
+function closeModal(el) { el.classList.add('hidden'); }
+document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
+  closeModal(b.closest('.modal'));
+}));
+// 通用确认弹窗（替代原生 confirm）
+function showConfirm({title='确认操作', desc='', okText='确认', cancelText='取消', variant='warn'}={}){
+  const modal=$('#confirm-modal');
+  $('#confirm-title').textContent=title;
+  $('#confirm-desc').textContent=desc;
+  const icon=$('#confirm-icon');
+  icon.className='confirm-icon '+(variant==='danger'?'danger':'warn');
+  icon.textContent=variant==='danger'?'!':'?';
+  $('#confirm-cancel').textContent=cancelText;
+  const okBtn=$('#confirm-ok');
+  okBtn.textContent=okText;
+  okBtn.className=variant==='danger'?'btn primary danger':'btn primary';
+  openModal(modal);
+  return new Promise(resolve=>{
+    const onOk=()=>{ cleanup(true); };
+    const onCancel=()=>{ cleanup(false); };
+    const onOverlay=(e)=>{ if(e.target===modal) cleanup(false); };
+    const onKey=(e)=>{ if(e.key==='Escape') cleanup(false); };
+    function cleanup(val){
+      closeModal(modal);
+      okBtn.removeEventListener('click', onOk);
+      document.getElementById('confirm-cancel').removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onOverlay);
+      document.removeEventListener('keydown', onKey);
+      resolve(val);
+    }
+    okBtn.addEventListener('click', onOk);
+    document.getElementById('confirm-cancel').addEventListener('click', onCancel);
+    modal.addEventListener('click', onOverlay);
+    document.addEventListener('keydown', onKey);
+  });
+}
+// 通用提示弹窗（替代原生 alert，复用确认弹窗结构，仅显示单个「知道了」按钮）
+function showAlert(msg, title='提示'){
+  const modal=$('#confirm-modal');
+  $('#confirm-title').textContent=title;
+  $('#confirm-desc').textContent=msg;
+  const icon=$('#confirm-icon');
+  icon.className='confirm-icon info';
+  icon.textContent='i';
+  const cancelBtn=document.getElementById('confirm-cancel');
+  cancelBtn.style.display='none';
+  const okBtn=$('#confirm-ok');
+  okBtn.textContent='知道了';
+  okBtn.className='btn primary';
+  openModal(modal);
+  return new Promise(resolve=>{
+    const onOk=()=>{ cleanup(); };
+    const onOverlay=(e)=>{ if(e.target===modal) cleanup(); };
+    const onKey=(e)=>{ if(e.key==='Escape'||e.key==='Enter') cleanup(); };
+    function cleanup(){
+      closeModal(modal);
+      cancelBtn.style.display='';
+      okBtn.removeEventListener('click', onOk);
+      modal.removeEventListener('click', onOverlay);
+      document.removeEventListener('keydown', onKey);
+      resolve();
+    }
+    okBtn.addEventListener('click', onOk);
+    modal.addEventListener('click', onOverlay);
+    document.addEventListener('keydown', onKey);
+  });
+}
+// 安全解析响应 JSON：服务端返回非 JSON（如 500 错误页）时不抛出，返回空对象兜底
+async function safeJson(resp){
+  try { return await resp.json(); } catch(e) { return {}; }
+}
+
+{% if not default %}
+// 新增 / 编辑：成功后按接口返回数据做局部 DOM 更新，不整页刷新（保留滚动位置与搜索状态）
+const ESC_MAP = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const escAttr = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+const PH_ICON = '/static/img/favicon-placeholder.svg';
+
+function cardHtml(b) {
+  return `<span class="drag-handle card-drag-handle" title="拖动排序" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>
+        <a href="${escAttr(b.url)}" target="_blank" rel="noopener noreferrer" title="${escAttr(b.description || b.url)}">
+          <img src="${escAttr(b.icon || PH_ICON)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${PH_ICON}'">
+          <span>${escAttr(b.title)}</span>
+        </a>
+        <div class="card-actions">
+          <button class="act" data-act="edit" title="编辑">✎</button>
+          <button class="act" data-act="del" title="删除">✕</button>
+        </div>`;
+}
+
+// 新建分类分组 DOM（与服务端模板分组结构一致，绑定折叠交互）
+function createGroupSection(name, categoryId) {
+  const section = document.createElement('section');
+  section.className = 'group';
+  section.dataset.name = name;
+  section.dataset.categoryId = categoryId;
+  section.innerHTML = `<h2 title="单击收起/展开"><span class="drag-handle cat-drag-handle" title="拖动排序" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg></span>${escAttr(name)}<button class="cat-edit" data-act="cat-edit" data-cat-id="${escAttr(categoryId)}" title="重命名分类">✎</button><span class="collapse-icon" title="单击收起/展开">▾</span></h2><div class="cards"></div>`;
+  const toggle = () => section.classList.toggle('collapsed');
+  section.querySelector('h2').addEventListener('click', (e) => {
+    if (e.target.closest('.cat-drag-handle') || e.target.closest('.cat-edit') || e.target.closest('.collapse-icon')) return;
+    toggle();
+  });
+  section.querySelector('.collapse-icon').addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); toggle(); });
+  return section;
+}
+
+// 定位目标分组；分类不存在（如快速添加被 LLM 归入新分类）时创建新分组
+function ensureGroup(catName, catId) {
+  const section = ensureGroupInner(catName, catId);
+  // 动态创建的分组没有 Sortable 实例，对其 .cards 补绑（内部幂等，已绑定的分组不受影响）
+  window.__bindCardsSortable?.(section.querySelector('.cards'));
+  return section;
+}
+
+function ensureGroupInner(catName, catId) {
+  const page = document.querySelector('.page');
+  const unc = document.querySelector('.group[data-name=""][data-category-id=""]');
+  if (catId === null || catId === undefined || catId === '') {
+    if (unc) return unc;
+    const section = document.createElement('section');
+    section.className = 'group';
+    section.dataset.name = '';
+    section.dataset.categoryId = '';
+    section.innerHTML = `<h2 title="单击收起/展开">未分类<span class="collapse-icon" title="单击收起/展开">▾</span></h2><div class="cards"></div>`;
+    const h2 = section.querySelector('h2');
+    h2.addEventListener('click', () => section.classList.toggle('collapsed'));
+    section.querySelector('.collapse-icon').addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); section.classList.toggle('collapsed'); });
+    page.appendChild(section);
+    return section;
+  }
+  let group = page.querySelector(`.group[data-category-id="${catId}"]`);
+  if (group) return group;
+  group = createGroupSection(catName || '', catId);
+  if (unc) page.insertBefore(group, unc);
+  else page.appendChild(group);
+  return group;
+}
+
+// 清空「还没有书签」空态提示（首次新增时移除，之后由空分组自然呈现）
+function clearEmptyHint() {
+  const hint = document.querySelector('.page > p.muted.center');
+  if (hint) hint.remove();
+}
+
+// 清理空掉的分组壳（卡片被删除或移走后调用）；分组区已无卡片时恢复空态提示
+function cleanupEmptyGroup(group) {
+  if (!group || !group.isConnected || group.querySelector('.card')) return;
+  group.remove();
+  if (document.querySelector('.group .card')) return;
+  const p = document.createElement('p');
+  p.className = 'muted center';
+  p.textContent = '还没有书签。点击「新增」快速添加，或「导入」导入浏览器书签。';
+  document.querySelector('.page').appendChild(p);
+}
+
+function applyCardPinyin(card) {
+  if (!window.__pinyin) return;
+  const t = card.dataset.title || '';
+  card.dataset.py = window.__pinyin.toPinyinFull(t);
+  card.dataset.pyInitials = window.__pinyin.toPinyinInitials(t);
+}
+
+// 新增/编辑成功后就地更新卡片：返回卡片元素，便于继续挂补全轮询等
+function updateCardInDom(bm) {
+  clearEmptyHint();
+  const group = ensureGroup(bm.category, bm.category_id);
+  const cards = group.querySelector('.cards');
+  // 限定在分组内查找：AI 结果区的卡片同为 .card[data-id]，不能误当作正卡操作
+  let card = cards.querySelector(`.card[data-id="${bm.id}"]`) || document.querySelector(`.group .card[data-id="${bm.id}"]`);
+  if (!card) {
+    card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.id = bm.id;
+    card.innerHTML = cardHtml(bm);
+    cards.appendChild(card);   // 新书签追加到目标分组末尾（与后端 sort_order 一致）
+  } else {
+    card.dataset.cat = bm.category || '';
+    const a = card.querySelector('a');
+    a.href = bm.url;
+    a.title = bm.description || bm.url;
+    const img = card.querySelector('img');
+    img.src = bm.icon || PH_ICON;
+    card.querySelector('a span').textContent = bm.title;
+    // 分类变化时把卡片移入目标分组（后端已重排 sort_order，追加到组尾即一致），并清理搬空后的旧分组
+    if (card.closest('.group') !== group) {
+      const oldGroup = card.closest('.group');
+      cards.appendChild(card);
+      cleanupEmptyGroup(oldGroup);
+    }
+  }
+  card.dataset.title = bm.title;
+  card.dataset.url = bm.url;
+  card.dataset.desc = bm.description || '';
+  applyCardPinyin(card);
+  applySearchFilter();
+  return card;
+}
+
+// 快速添加：轮询补全状态，完成后就地更新卡片（标题/分类可能变化）；超时或已删除则停止
+function pollQuickComplete(bm, card) {
+  let ticks = 0;
+  const timer = setInterval(async () => {
+    if (++ticks > 20) { clearInterval(timer); card.classList.remove('card-quick-pending'); return; }
+    let r;
+    try { r = await fetch(`/api/bookmarks/${bm.id}/quick-status`); } catch { return; }
+    if (r.status === 404) {   // 书签已被删除：移除占位卡片并停止轮询
+      clearInterval(timer);
+      const group = card.closest('.group');
+      card.remove();
+      cleanupEmptyGroup(group);
+      return;
+    }
+    if (!r.ok) return;
+    const j = await r.json().catch(() => ({}));
+    if (j.status !== 'pending') {
+      clearInterval(timer);
+      card.classList.remove('card-quick-pending');
+      // 状态接口附带补全后的最新数据，直接就地更新卡片（标题/分类归属可能已变化）
+      if (j.bookmark && j.bookmark.id) updateCardInDom(j.bookmark);
+    }
+  }, 1500);
+}
+
+$('#btn-add').addEventListener('click', () => {
+  $('#modal-title').textContent = '新增书签';
+  $('#bm-form').reset();
+  $('#bm-form').querySelector('input[name=id]').value = '';
+  openModal($('#modal'));
+});
+
+// 卡片编辑/删除与分类重命名用事件委托绑定：卡片与分组是动态插入的，页面加载时的 forEach 绑定覆盖不到
+document.querySelector('.page')?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-act=edit],[data-act=del],[data-act=cat-edit]');
+  if (!btn) return;
+  if (btn.dataset.act === 'cat-edit') {
+    const cur = btn.closest('.group').dataset.name;
+    const name = prompt('重命名分类：', cur);
+    if (!name || name.trim() === '' || name.trim() === cur) return;
+    const fd = new FormData();
+    fd.append('name', name.trim());
+    const resp = await fetch('/api/categories/' + btn.dataset.catId, { method: 'PUT', body: fd });
+    if (resp.ok) { location.reload(); }
+    else { const d=await safeJson(resp); showAlert(d.detail||'重命名失败'); }
+    return;
+  }
+  const card = btn.closest('.card');
+  if (!card) return;
+  if (btn.dataset.act === 'edit') {
+    const form = $('#bm-form');
+    form.querySelector('input[name=id]').value = card.dataset.id;
+    form.querySelector('input[name=url]').value = card.dataset.url;
+    form.querySelector('input[name=title]').value = card.dataset.title;
+    form.querySelector('input[name=category]').value = card.dataset.cat;
+    form.querySelector('textarea[name=description]').value = card.dataset.desc || '';
+    $('#modal-title').textContent = '编辑书签';
+    openModal($('#modal'));
+  } else {
+    // 删除（移入回收站，二次确认）
+    const ok = await showConfirm({title:'移入回收站？', desc:'可在回收站中还原，30天后自动彻底删除。', okText:'移入回收站', variant:'warn'});
+    if (!ok) return;
+    const resp = await fetch('/api/bookmarks/' + card.dataset.id, { method: 'DELETE' });
+    if (resp.ok) {
+      const group = card.closest('.group');
+      card.remove();
+      cleanupEmptyGroup(group);
+    }
+    else { const d=await safeJson(resp); showAlert(d.detail||'删除失败'); }
+  }
+});
+
+$('#bm-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const id = form.querySelector('input[name=id]').value;
+  const title = form.querySelector('input[name=title]').value.trim();
+  const url = form.querySelector('input[name=url]').value.trim();
+  const body = new FormData(form);
+  let endpoint, method;
+  if (id) { endpoint = '/api/bookmarks/' + id; method = 'PUT'; }
+  else if (!title) { endpoint = '/api/bookmarks/quick'; method = 'POST'; body.delete('title'); body.delete('category'); body.delete('description'); }
+  else { endpoint = '/api/bookmarks'; method = 'POST'; }
+  const resp = await fetch(endpoint, { method, body });
+  if (!resp.ok) { const d=await safeJson(resp); showAlert(d.detail||'操作失败'); return; }
+  // 从死链弹窗编辑时：就地更新本地缓存与列表，不刷新页面
+  if (window.__applyCheckEdit) {
+    const fn = window.__applyCheckEdit;
+    window.__applyCheckEdit = null;
+    fn({ id, title, url, category: form.querySelector('input[name=category]').value.trim() });
+    return;
+  }
+  closeModal($('#modal'));
+  const data = await safeJson(resp);
+  if (!data.bookmark) { location.reload(); return; }  // 响应异常兜底
+  if (endpoint === '/api/bookmarks/quick') {
+    // 新增时清空搜索，保证新卡片立即可见；先以域名标题插入占位卡片，轮询补全后更新
+    $('#search').value = '';
+    const card = updateCardInDom(data.bookmark);
+    card.classList.add('card-quick-pending');
+    pollQuickComplete(data.bookmark, card);
+  } else {
+    updateCardInDom(data.bookmark);
+  }
+});
+
+// 导入 + 进度轮询
+$('#btn-import').addEventListener('click', () => { $('#import-form').reset(); openModal($('#import-modal')); });
+$('#import-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const resp = await fetch('/api/import', { method: 'POST', body: new FormData(e.target) });
+  if (!resp.ok) { const d=await safeJson(resp); showAlert(d.detail||'导入失败'); return; }
+  closeModal($('#import-modal'));
+  const data = await resp.json();
+  if (data.job_id) {
+    const bar = $('#job-bar');
+    const text = $('#job-progress');
+    const poll = setInterval(async () => {
+      const r = await fetch('/api/import/jobs/' + data.job_id);
+      const j = await r.json();
+      const pct = j.total ? Math.round(j.processed * 100 / j.total) : 0;
+      if (text) text.textContent = j.processed + ' / ' + j.total;
+      if (bar) bar.style.width = pct + '%';
+      if (j.status === 'done' || j.status === 'failed') { clearInterval(poll); setTimeout(() => location.reload(), 600); }
+    }, 1500);
+  } else {
+    location.reload();
+  }
+});
+
+// 回收站 Dialog：按需拉取 /api/trash，icon 固定 20×20，一行一条
+(function(){
+  const modal = $('#trash-modal');
+  const listEl = $('#trash-list');
+  const emptyEl = $('#trash-empty');
+  const countEl = $('#trash-count-text');
+  const btnRestoreAll = $('#trash-restore-all');
+  const btnClear = $('#trash-clear');
+  function esc(s){ return escAttr(s); }
+  function placeholder(){ return '/static/img/favicon-placeholder.svg'; }
+  function updateTrashBadge(n){ /* badge 已移除，仅对话框内显示数量 */ }
+  async function loadTrash(){
+    listEl.innerHTML = '<p class="muted center" style="padding:12px 0;">加载中…</p>';
+    emptyEl.style.display='none';
+    try{
+      const r = await fetch('/api/trash');
+      if(!r.ok) throw new Error('加载失败');
+      const data = await r.json();
+      const items = data.items || [];
+      countEl.textContent = items.length ? `共 ${items.length} 条` : '';
+      updateTrashBadge(items.length);
+      btnRestoreAll.disabled = !items.length;
+      btnClear.disabled = !items.length;
+      if(!items.length){
+        listEl.innerHTML = '';
+        emptyEl.style.display='block';
+        return;
+      }
+      emptyEl.style.display='none';
+      listEl.innerHTML = items.map(it => `
+        <div class="trash-card" data-id="${it.id}">
+          <img src="${esc(it.icon || placeholder())}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${placeholder()}'">
+          <div class="trash-info">
+            <div class="trash-title"><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a></div>
+            <div class="muted trash-meta">${esc(it.category||'未分类')} · 删除于 ${esc((it.deleted_at||'').replace('T',' ').slice(0,16))}</div>
+          </div>
+          <div class="trash-ops">
+            <button class="btn small" data-act="trash-restore">还原</button>
+            <button class="btn small" data-act="trash-del">彻底删除</button>
+          </div>
+        </div>
+      `).join('');
+      listEl.querySelectorAll('[data-act=trash-restore]').forEach(b=>b.addEventListener('click', async()=>{
+        const id=b.closest('.trash-card').dataset.id;
+        const r2=await fetch('/api/trash/'+id+'/restore',{method:'POST'});
+        if(r2.ok) { await loadTrash(); location.reload(); } else showAlert((await safeJson(r2)).detail||'还原失败');
+      }));
+      listEl.querySelectorAll('[data-act=trash-del]').forEach(b=>b.addEventListener('click', async()=>{
+        const id=b.closest('.trash-card').dataset.id;
+        const ok=await showConfirm({title:'彻底删除？', desc:'此操作不可恢复，确认彻底删除该书签？', okText:'彻底删除', variant:'danger'});
+        if(!ok) return;
+        const r2=await fetch('/api/trash/'+id,{method:'DELETE'});
+        if(r2.ok) { await loadTrash(); } else showAlert((await safeJson(r2)).detail||'删除失败');
+      }));
+    }catch(e){
+      listEl.innerHTML = `<p class="muted center" style="padding:12px 0;">${esc(e.message)}</p>`;
+    }
+  }
+  // 用户中心菜单：点击切换 / 点击外部关闭 / Esc 关闭
+  (function(){
+    const trigger = document.getElementById('user-menu-trigger');
+    const menu = document.getElementById('user-menu');
+    if(!trigger || !menu) return;
+    function open(){ menu.hidden=false; trigger.setAttribute('aria-expanded','true'); }
+    function close(){ menu.hidden=true; trigger.setAttribute('aria-expanded','false'); }
+    function toggle(){ menu.hidden ? open() : close(); }
+    trigger.addEventListener('click', (e)=>{ e.stopPropagation(); toggle(); });
+    menu.addEventListener('click', (e)=>{
+      // 点击导出链接后关闭；回收站按钮由下方逻辑处理
+      if(e.target.closest('a[href]')) close();
+    });
+    document.addEventListener('click', (e)=>{
+      if(!menu.hidden && !menu.contains(e.target) && e.target!==trigger) close();
+    });
+    document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && !menu.hidden) close(); });
+    // 暴露给回收站逻辑关闭菜单
+    window.__closeUserMenu = close;
+  })();
+
+  const _openTrash = ()=>{ openModal(modal); loadTrash(); if(window.__closeUserMenu) window.__closeUserMenu(); };
+  document.getElementById('menu-trash')?.addEventListener('click', _openTrash);
+  document.getElementById('menu-add')?.addEventListener('click', ()=>{ if(window.__closeUserMenu) window.__closeUserMenu(); $('#modal-title').textContent='新增书签'; $('#bm-form').reset(); $('#bm-form').querySelector('input[name=id]').value=''; openModal($('#modal')); });
+  document.getElementById('menu-import')?.addEventListener('click', ()=>{ if(window.__closeUserMenu) window.__closeUserMenu(); $('#import-form').reset(); openModal($('#import-modal')); });
+  // 危险操作：连续两次确认弹窗，避免误触
+  async function confirmTwice(first, second){
+    if(!await showConfirm(first)) return false;
+    return await showConfirm(second);
+  }
+  document.getElementById('menu-clear-bookmarks')?.addEventListener('click', async ()=>{
+    if(window.__closeUserMenu) window.__closeUserMenu();
+    if(!await confirmTwice(
+      {title:'清空全部书签？', desc:'将永久删除你的所有书签与分类（含回收站），此操作不可恢复。', okText:'继续', variant:'danger'},
+      {title:'再次确认：清空书签', desc:'确定要永久清空全部书签吗？', okText:'永久清空', variant:'danger'}
+    )) return;
+    try{
+      const r = await fetch('/api/bookmarks', {method:'DELETE'});
+      if(!r.ok) throw new Error((await safeJson(r)).detail||'清空失败');
+      location.reload();
+    }catch(e){ await showAlert(e.message||'清空失败'); }
+  });
+  document.getElementById('menu-delete-account')?.addEventListener('click', async ()=>{
+    if(window.__closeUserMenu) window.__closeUserMenu();
+    if(!await confirmTwice(
+      {title:'删除账号？', desc:'将永久删除账号及全部书签/分类数据，此操作不可恢复。', okText:'继续', variant:'danger'},
+      {title:'再次确认：删除账号', desc:'删除后可用该邮箱重新注册，确定永久删除账号吗？', okText:'永久删除', variant:'danger'}
+    )) return;
+    try{
+      const r = await fetch('/api/account', {method:'DELETE'});
+      if(!r.ok) throw new Error((await safeJson(r)).detail||'删除失败');
+      location.href='/login';
+    }catch(e){ await showAlert(e.message||'删除失败'); }
+  });
+  // 点击遮罩关闭
+  modal?.addEventListener('click', (e)=>{ if(e.target===modal) closeModal(modal); });
+  btnRestoreAll?.addEventListener('click', async()=>{
+    const ok=await showConfirm({title:'一键还原？', desc:'将还原回收站中全部书签，超出配额或冲突的将跳过。', okText:'一键还原', variant:'warn'});
+    if(!ok) return;
+    const r=await fetch('/api/trash/restore_all',{method:'POST'});
+    const d=await safeJson(r);
+    if(r.ok){
+      await showConfirm({title:'还原完成', desc:`已还原 ${d.restored} 条，跳过 ${d.skipped} 条`, okText:'知道了', variant:'warn'});
+      await loadTrash(); location.reload();
+    } else showAlert(d.detail||'操作失败');
+  });
+  btnClear?.addEventListener('click', async()=>{
+    const ok=await showConfirm({title:'清空回收站？', desc:'将彻底删除回收站中全部书签，此操作不可恢复。', okText:'清空', variant:'danger'});
+    if(!ok) return;
+    const r=await fetch('/api/trash/clear',{method:'POST'});
+    if(r.ok){ await loadTrash(); location.reload(); } else showAlert((await safeJson(r)).detail||'操作失败');
+  });
+})();
+
+// 死链检测 Dialog：打开不自动扫描，仅显示上次结果（存于浏览器 localStorage）；
+// 手动「开始扫描」触发后端扫描，进行中实时追加，完成后结果写入 localStorage
+(function(){
+  const modal = $('#check-modal');
+  const listEl = $('#check-list');
+  const emptyEl = $('#check-empty');
+  const countEl = $('#check-count-text');
+  const progEl = $('#check-progress');
+  const bar = $('#check-bar');
+  const progText = $('#check-progress-text');
+  const btnScan = $('#check-rescan');
+  let pollTimer = null;
+  let alive = false;           // 轮询是否应继续（stopPoll 置 false 即取消，杜绝复活/叠加）
+  let scanning = false;
+  let placeholderShown = false;
+  let curItems = [];           // 弹窗当前列表的内存态（扫描中/缓存展示均以它为准）
+  const shownIds = new Set();
+  function esc(s){ return escAttr(s); }
+  function statusLabel(st){
+    if(st==='blocked') return '403';
+    if(st==='timeout') return '超时';
+    if(st==='conn') return '连接失败';
+    if(st==='dns') return 'DNS 失败';
+    if(st==='ssl') return 'TLS 错误';
+    if(st==='error') return '请求错误';
+    return 'HTTP '+(st||'').replace(/^http/,'');
+  }
+  function countText(items){
+    const arr = items||[];
+    const broken = arr.filter(i=>i.status!=='blocked').length;
+    const blocked = arr.length - broken;
+    if(!arr.length) return '';
+    let t = broken ? `失效 ${broken} 个` : '';
+    if(blocked) t += (t?' · ':'') + `被拦截 ${blocked} 个`;
+    return t;
+  }
+  function rowHtml(it){
+    const badgeCls = it.status==='blocked' ? 'check-badge blocked' : 'check-badge';
+    return `<div class="check-card" data-id="${it.id}" data-title="${esc(it.title)}" data-url="${esc(it.url)}" data-cat="${esc(it.category||'')}">
+      <span class="${badgeCls}">${esc(statusLabel(it.status))}</span>
+      <a class="check-title" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="${esc(it.url)}">${esc(it.title)}</a>
+      <button class="btn small" data-act="check-edit">编辑</button>
+      <button class="btn small" data-act="check-del">删除</button>
+    </div>`;
+  }
+  function userKey(){
+    const name = (document.querySelector('.user-menu-head')?.textContent || document.querySelector('#user-menu-trigger')?.title || 'anon').trim();
+    return 'check:results:' + name;
+  }
+  function loadCached(){
+    try { return JSON.parse(localStorage.getItem(userKey()) || 'null'); } catch(e){ return null; }
+  }
+  // saved_at 仅在扫描完成（finishScan）时刷新；编辑/删除同步缓存不改变检测时间
+  function saveCached(items, touchTime=true){
+    const prev = loadCached();
+    const saved_at = (touchTime || !prev) ? Date.now() : prev.saved_at;
+    try { localStorage.setItem(userKey(), JSON.stringify({saved_at, items})); } catch(e){}
+  }
+  function removeFromCache(id){
+    const cached = loadCached();
+    if(cached && Array.isArray(cached.items)){
+      cached.items = cached.items.filter(it => String(it.id) !== String(id));
+      saveCached(cached.items, false);
+    }
+  }
+  function updateCacheItem(item){
+    const cached = loadCached();
+    if(cached && Array.isArray(cached.items)){
+      cached.items = cached.items.map(x => String(x.id)===String(item.id) ? {...x, ...item} : x);
+      saveCached(cached.items, false);
+    }
+  }
+  function fmtTime(ts){
+    if(!ts) return '';
+    const d = new Date(ts), p = n => String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function renderItems(items, suffix){
+    curItems = [...(items||[])];
+    listEl.innerHTML = curItems.map(rowHtml).join('');
+    placeholderShown = false;
+    const t = countText(curItems);
+    countEl.textContent = t ? t + (suffix||'') : '';
+    if(curItems.length){ emptyEl.style.display='none'; }
+    else { emptyEl.style.display='block'; emptyEl.textContent='全部可达，未发现失效链接。'; }
+  }
+  // 事件委托：仅绑定一次，避免实时追加时对既有行重复绑定（多次触发编辑/删除）
+  listEl.addEventListener('click', async (e)=>{
+    const btn = e.target.closest('[data-act]');
+    if(!btn) return;
+    const card = btn.closest('.check-card');
+    if(!card) return;
+    if(btn.dataset.act === 'check-del'){
+      const id = card.dataset.id;
+      const ok = await showConfirm({title:'移入回收站？', desc:'确认将该失效书签移入回收站？可随时还原。', okText:'移入回收站', variant:'warn'});
+      if(!ok) return;
+      const r2 = await fetch('/api/bookmarks/'+id,{method:'DELETE'});
+      if(r2.ok){
+        curItems = curItems.filter(it => String(it.id)!==String(id));
+        removeFromCache(id);
+        renderItems(curItems);   // 用内存态重渲染，扫描中删除不会误清列表
+      }
+      else showAlert((await safeJson(r2)).detail||'删除失败');
+    } else if(btn.dataset.act === 'check-edit'){
+      openCheckEdit({id: card.dataset.id, title: card.dataset.title, url: card.dataset.url, category: card.dataset.cat});
+    }
+  });
+  async function openCheckEdit(it){
+    const form = $('#bm-form');
+    form.reset();   // 防上一次编辑的残留（尤其描述 textarea：留空提交会清除已有描述）
+    form.querySelector('input[name=id]').value = it.id;
+    form.querySelector('input[name=url]').value = it.url;
+    form.querySelector('input[name=title]').value = it.title;
+    form.querySelector('input[name=category]').value = it.category || '';
+    // 死链列表行没有描述数据：拉取最新书签回填描述，避免保存时抹掉自动补全的描述
+    let desc = '';
+    try {
+      const r = await fetch(`/api/bookmarks/${it.id}/quick-status`);
+      if (r.ok) desc = (await safeJson(r)).bookmark?.description || '';
+    } catch { /* 拉取失败按空描述处理 */ }
+    form.querySelector('textarea[name=description]').value = desc;
+    $('#modal-title').textContent = '编辑书签';
+    window.__applyCheckEdit = (payload) => {
+      const upd = {id: payload.id, title: payload.title, url: payload.url, category: payload.category};
+      curItems = curItems.map(x => String(x.id)===String(payload.id) ? {...x, ...upd} : x);
+      updateCacheItem(upd);
+      closeModal($('#modal'));
+      renderItems(curItems);   // 用内存态重渲染，保持检测顺序
+    };
+    openModal($('#modal'));
+  }
+  function stopPoll(){ alive=false; if(pollTimer){ clearTimeout(pollTimer); pollTimer=null; } scanning=false; }
+  function setScanningUI(on){
+    scanning=on;
+    progEl.style.display= on ? '' : 'none';
+    btnScan.disabled=on;
+    btnScan.textContent = on ? '扫描中…' : '开始扫描';
+  }
+  function resetScanUI(){
+    // 扫描异常终止：恢复按钮并展示空态，避免卡在「扫描中…」
+    setScanningUI(false);
+    listEl.innerHTML='';
+    placeholderShown=false;
+    emptyEl.style.display='block';
+    emptyEl.textContent='扫描失败，请重试。';
+    countEl.textContent='';
+  }
+  async function poll(){
+    const r = await fetch('/api/check');
+    if(!r.ok){ stopPoll(); resetScanUI(); return; }
+    const j = await r.json();
+    const pct = j.total ? Math.round(j.processed*100/j.total) : 0;
+    progText.textContent = j.processed + ' / ' + j.total;
+    bar.style.width = pct + '%';
+    if(j.status==='running'){
+      await appendFresh(); // 实时追加已发现的失效项
+      if(alive) pollTimer = setTimeout(poll, 1500); // stopPoll 后不再复活
+    } else {
+      setScanningUI(false);
+      alive = false;
+      await finishScan(); // 完成后拉全量并写入 localStorage
+    }
+  }
+  async function appendFresh(){
+    const r = await fetch('/api/check/broken');
+    if(!r.ok) return;
+    const data = await r.json();
+    const items = data.items || [];
+    if(items.length && placeholderShown){ listEl.innerHTML=''; placeholderShown=false; }
+    const fresh = items.filter(it => !shownIds.has(String(it.id)));
+    if(fresh.length){
+      curItems = curItems.concat(fresh);
+      fresh.forEach(it => shownIds.add(String(it.id)));
+      listEl.insertAdjacentHTML('beforeend', fresh.map(rowHtml).join(''));
+      emptyEl.style.display='none';
+      countEl.textContent = countText(curItems);
+    }
+  }
+  async function finishScan(){
+    const r = await fetch('/api/check/broken');
+    if(!r.ok) return;
+    const data = await r.json();
+    const items = data.items || [];
+    saveCached(items, true);
+    renderItems(items, ' · 结果已存本地');
+  }
+  function startScan(){
+    if(scanning) return;
+    emptyEl.style.display='none';
+    countEl.textContent='';
+    shownIds.clear();
+    curItems = [];
+    listEl.innerHTML = '<p class="muted center" style="padding:12px 0;">扫描中…</p>';
+    placeholderShown = true;
+    setScanningUI(true);
+    bar.style.width='0%';
+    progText.textContent='0 / 0';
+    fetch('/api/check',{method:'POST'}).then(async r=>{
+      if(!r.ok){ const d=await r.json().catch(()=>({})); await showAlert(d.detail||'启动扫描失败'); resetScanUI(); return; }
+      alive = true;
+      poll();
+    }).catch(async()=>{ await showAlert('启动扫描失败'); resetScanUI(); });
+  }
+  function openCheck(){
+    openModal(modal);
+    if(window.__closeUserMenu) window.__closeUserMenu();
+    fetch('/api/check').then(async r=>{
+      const j = r.ok ? await r.json() : null;
+      if(j && j.status==='running'){ alive=true; poll(); return; } // 有进行中任务则跟进进度，不自动起新扫描
+      const cached = loadCached();
+      if(cached){
+        renderItems(cached.items, ` · 上次检测 ${fmtTime(cached.saved_at)}`);
+      } else {
+        curItems=[];
+        listEl.innerHTML='';
+        emptyEl.style.display='block';
+        emptyEl.textContent='尚未检测，点击「开始扫描」检测全部书签。';
+        countEl.textContent='';
+      }
+    }).catch(()=>{});
+  }
+  document.getElementById('menu-check')?.addEventListener('click', openCheck);
+  btnScan?.addEventListener('click', startScan);
+  // 遮罩点击关闭也需停止轮询，否则弹窗关闭后仍在后台轮询
+  modal?.addEventListener('click', (e)=>{ if(e.target===modal){ stopPoll(); closeModal(modal); } });
+  modal?.querySelector('[data-close]')?.addEventListener('click', stopPoll);
+  // 编辑弹窗未保存关闭时（✕/取消/遮罩/Escape），清除待应用的编辑回调，避免影响普通编辑
+  $('#modal')?.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', ()=>{
+    if(window.__applyCheckEdit) window.__applyCheckEdit=null;
+  }));
+  $('#modal')?.addEventListener('click', (e)=>{ if(e.target===$('#modal') && window.__applyCheckEdit) window.__applyCheckEdit=null; });
+  document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && window.__applyCheckEdit) window.__applyCheckEdit=null; });
+})();
+
+// 自动整理 Dialog：打开即调 LLM 推荐，用户编辑分类清单后确认，启动后台重分类任务并轮询进度
+(function(){
+  const modal = $('#reorganize-modal');
+  const loading = $('#reorg-loading');
+  const config = $('#reorg-config');
+  const progress = $('#reorg-progress');
+  const catList = $('#reorg-cat-list');
+  const totalEl = $('#reorg-total');
+  const btnStart = $('#reorg-start');
+  const btnAdd = $('#reorg-add-btn');
+  const inputNew = $('#reorg-new-cat');
+  let categories = [];
+  let pollTimer = null;
+  function esc(s){ return escAttr(s); }
+  const TAG_LABEL = {existing: '现有', suggested: '推荐', new: '新增'};
+  function renderCategories(){
+    catList.innerHTML = categories.map((c, idx) => `
+      <div class="reorg-cat-item">
+        <span class="reorg-cat-name">${esc(c.name)}</span>
+        <span class="reorg-cat-tag ${c.tag==='existing'?'old':'new'}">${TAG_LABEL[c.tag]||''}</span>
+        <button class="btn small" data-idx="${idx}">删除</button>
+      </div>
+    `).join('');
+    catList.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = +btn.dataset.idx;
+        categories.splice(idx, 1);
+        renderCategories();
+      });
+    });
+  }
+  async function openReorganize(){
+    openModal(modal);
+    if(window.__closeUserMenu) window.__closeUserMenu();
+    loading.style.display='';
+    config.style.display='none';
+    progress.style.display='none';
+    try {
+      const r = await fetch('/api/reorganize/suggest', {method:'POST'});
+      if(!r.ok) throw new Error((await safeJson(r)).detail || '加载失败');
+      const data = await safeJson(r);
+      categories = [
+        ...data.existing.map(name => ({name, tag: 'existing'})),
+        ...data.suggested.map(name => ({name, tag: 'suggested'})),
+      ];
+      totalEl.textContent = data.total_bookmarks;
+      renderCategories();
+      loading.style.display='none';
+      config.style.display='';
+    } catch(e){
+      await showAlert(e.message || '推荐失败，请重试');
+      closeModal(modal);
+    }
+  }
+  btnAdd?.addEventListener('click', async () => {
+    const name = inputNew.value.trim();
+    if(!name) return;
+    if(name.length > 10){ await showAlert('分类名不能超过 10 字'); return; }
+    if(categories.some(c => c.name === name)){ await showAlert('分类已存在'); return; }
+    categories.push({name, tag:'new'});
+    inputNew.value = '';
+    renderCategories();
+  });
+  inputNew?.addEventListener('keypress', (e) => {
+    if(e.key === 'Enter'){ btnAdd.click(); }
+  });
+  btnStart?.addEventListener('click', async () => {
+    if(categories.length === 0){
+      await showAlert('至少保留一个分类');
+      return;
+    }
+    config.style.display='none';
+    progress.style.display='';
+    try {
+      const r = await fetch('/api/reorganize/start', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({categories: categories.map(c => c.name)})
+      });
+      if(!r.ok) throw new Error((await safeJson(r)).detail || '启动失败');
+      const data = await safeJson(r);
+      pollTimer = setInterval(async () => {
+        const pr = await fetch('/api/import/jobs/' + data.job_id);
+        const pj = await safeJson(pr);
+        const pct = pj.total ? Math.round(pj.processed * 100 / pj.total) : 0;
+        $('#reorg-progress-text').textContent = pj.processed + ' / ' + pj.total;
+        $('#reorg-bar').style.width = pct + '%';
+        if(pj.status === 'done' || pj.status === 'failed'){
+          clearInterval(pollTimer);
+          if(pj.status === 'done'){
+            setTimeout(() => location.reload(), 600);
+          } else {
+            showAlert('整理失败，请重试').then(() => closeModal(modal));
+          }
+        }
+      }, 1500);
+    } catch(e){
+      await showAlert(e.message || '启动失败');
+      config.style.display='';
+      progress.style.display='none';
+    }
+  });
+  document.getElementById('menu-reorganize')?.addEventListener('click', openReorganize);
+  modal?.addEventListener('click', (e) => {
+    if(e.target === modal){
+      if(pollTimer) clearInterval(pollTimer);
+      closeModal(modal);
+    }
+  });
+  modal?.querySelector('[data-close]')?.addEventListener('click', () => {
+    if(pollTimer) clearInterval(pollTimer);
+  });
+})();
+
+// AI 语义搜索（双轨并存）：输入时即时过滤照常，同时防抖 600ms 后台调语义搜索，
+// 命中即在页面顶部显示「✦ AI 语义匹配」区，与过滤后的分组同屏并存，不切模式、不隐藏分组
+(function(){
+  const section = $('#ai-results');
+  if(!section) return;
+  const searchEl = $('#search');
+  const statusEl = $('#ai-status');
+  const cardsEl = $('#ai-cards');
+  const reindexBtn = $('#ai-reindex-btn');
+  const describeBtn = $('#ai-describe-btn');
+  let debounceTimer = null;
+  let seq = 0;      // 请求序号：只认最新一次响应，丢弃过期结果
+  let lastQ = null; // 上次成功搜索的词，避免重复请求
+
+  function esc(s){ const d=document.createElement('div'); d.textContent=s??''; return d.innerHTML; }
+
+  function aiCardHtml(r){
+    // hover 提示优先显示描述（无描述时回退 URL）；属性插值用 escAttr（转义引号），文本节点用 esc
+    const tip = r.description || r.url;
+    return `<div class="card" data-id="${r.id}">
+      <a href="${escAttr(r.url)}" target="_blank" rel="noopener noreferrer" title="${escAttr(tip)}">
+        <img src="${escAttr(r.icon || PH_ICON)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${PH_ICON}'">
+        <span>${esc(r.title)}</span>
+      </a>
+      ${r.category ? `<span class="ai-cat">${esc(r.category)}</span>` : ''}
+    </div>`;
+  }
+
+  function hideAi(){
+    seq++;  // 作废在途请求
+    lastQ = null;
+    clearTimeout(debounceTimer);
+    section.style.display = 'none';
+    cardsEl.innerHTML = '';
+    statusEl.textContent = '';
+    reindexBtn.style.display = 'none';
+    describeBtn.style.display = 'none';
+  }
+
+  async function doSearch(q){
+    const my = ++seq;
+    let data;
+    try{
+      const r = await fetch('/api/search/semantic', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({q, limit: 12})});
+      if(!r.ok) throw new Error((await safeJson(r)).detail || '搜索失败');
+      data = await safeJson(r);
+    }catch(e){
+      if(my === seq) hideAi();  // 失败静默收起，不打扰即时过滤
+      return;
+    }
+    if(my !== seq) return;  // 已有更新的搜索，丢弃本次结果
+    const items = data.results || [];
+    if(!items.length && !data.unindexed){ hideAi(); return; }
+    lastQ = q;
+    const shown = items.slice(0, 12);  // 最多展示 12 条：3 列四整行 / 6 列两整行，避免尾行孤卡
+    const hitNote = items.length > 12 ? `共 ${items.length} 条命中，显示最相关 12 条` : `找到 ${items.length} 条结果`;
+    section.style.display = '';
+    statusEl.textContent = data.unindexed > 0
+      ? (items.length ? `${hitNote} · 另有 ${data.unindexed} 条未索引` : `${data.unindexed} 条书签未索引，先建索引结果更准`)
+      : hitNote;
+    reindexBtn.style.display = data.unindexed > 0 ? '' : 'none';
+    describeBtn.style.display = data.undescribed > 0 ? '' : 'none';
+    cardsEl.innerHTML = shown.map(aiCardHtml).join('');
+  }
+
+  function schedule(q){
+    clearTimeout(debounceTimer);
+    if(!q){ hideAi(); return; }
+    if(q === lastQ) return;
+    debounceTimer = setTimeout(()=>doSearch(q), 600);
+  }
+
+  searchEl.addEventListener('input', ()=>schedule(searchEl.value.trim()));
+
+  function finishReindex(){
+    reindexBtn.disabled = false;
+    reindexBtn.textContent = '建索引';
+    lastQ = null;  // 索引完成后强制重搜
+    const q = searchEl.value.trim();
+    if(q) doSearch(q);
+  }
+
+  function finishDescribe(){
+    describeBtn.disabled = false;
+    describeBtn.textContent = '补描述';
+    const q = searchEl.value.trim();
+    if(q) doSearch(q);  // 补完后向量会由后台 embed 任务链式重建，未索引数会引导再次建索引
+  }
+
+  reindexBtn.addEventListener('click', async ()=>{
+    reindexBtn.disabled = true;
+    reindexBtn.textContent = '索引中…';
+    statusEl.textContent = '启动索引…';
+    try{
+      const r = await fetch('/api/embeddings/reindex', {method:'POST'});
+      if(!r.ok) throw new Error((await safeJson(r)).detail || '启动索引失败');
+      const data = await safeJson(r);
+      if(!data.job_id){ finishReindex(); return; }  // 已全部索引：直接重搜
+      const poll = setInterval(async ()=>{
+        const pr = await fetch('/api/import/jobs/' + data.job_id);
+        const pj = await safeJson(pr);
+        statusEl.textContent = `索引中… ${pj.processed} / ${pj.total}`;
+        if(pj.status === 'done' || pj.status === 'failed'){
+          clearInterval(poll);
+          if(pj.status === 'failed'){
+            reindexBtn.disabled = false;
+            reindexBtn.textContent = '建索引';
+            statusEl.textContent = '索引失败，请重试';
+          } else {
+            finishReindex();
+          }
+        }
+      }, 1500);
+    }catch(e){
+      reindexBtn.disabled = false;
+      reindexBtn.textContent = '建索引';
+      statusEl.textContent = e.message || '启动索引失败';
+    }
+  });
+
+  describeBtn.addEventListener('click', async ()=>{
+    describeBtn.disabled = true;
+    describeBtn.textContent = '补描述中…';
+    statusEl.textContent = '启动补描述…';
+    try{
+      const r = await fetch('/api/bookmarks/describe', {method:'POST'});
+      if(!r.ok) throw new Error((await safeJson(r)).detail || '启动补描述失败');
+      const data = await safeJson(r);
+      if(!data.job_id){ finishDescribe(); return; }  // 描述已齐全：直接恢复
+      const poll = setInterval(async ()=>{
+        const pr = await fetch('/api/import/jobs/' + data.job_id);
+        const pj = await safeJson(pr);
+        statusEl.textContent = `补描述中… ${pj.processed} / ${pj.total}`;
+        if(pj.status === 'done' || pj.status === 'failed'){
+          clearInterval(poll);
+          if(pj.status === 'failed'){
+            describeBtn.disabled = false;
+            describeBtn.textContent = '补描述';
+            statusEl.textContent = '补描述失败，请重试';
+          } else {
+            finishDescribe();
+          }
+        }
+      }, 1500);
+    }catch(e){
+      describeBtn.disabled = false;
+      describeBtn.textContent = '补描述';
+      statusEl.textContent = e.message || '启动补描述失败';
+    }
+  });
+})();
+
+// 拖动排序：分类分组 + 书签（组内/跨组），delay 防误触 + 互斥 + 仅真改变才提交
+// 搜索过滤只是前端 display:none，隐藏（未命中）卡片视为「钉住」：它们彼此相对位置不变，
+// 只把可见卡片的新顺序回填到其原本占用的槽位，保证提交给后端的是全量顺序。
+(function(){
+  if(typeof Sortable === 'undefined') return;
+  const CAT_SEL = '.group[data-category-id]:not([data-category-id=""])';
+  const page = document.querySelector('.page');
+  const notHidden = (el)=> el.style.display !== 'none';
+  const idsOf = (els, onlyVisible)=> els.filter(el=> !onlyVisible || notHidden(el)).map(el=> el.dataset.id || el.dataset.categoryId);
+  // 用「可见项新顺序」回填原全量序列里的可见槽位，隐藏项原地不动
+  const fillSlots = (beforeAll, beforeVisible, afterVisible)=>{
+    const visibleSet = new Set(beforeVisible);
+    let i = 0;
+    return beforeAll.map(id=> visibleSet.has(id) ? afterVisible[i++] : id);
+  };
+  const groupEls = ()=> [...page.querySelectorAll(CAT_SEL)];
+  const cardEls = (container)=> [...container.querySelectorAll('.card')];
+  let catBefore = null;
+  if(page){
+    Sortable.create(page, {
+      handle: '.cat-drag-handle',
+      draggable: CAT_SEL,
+      group: {name:'categories', pull:false, put:false},
+      filter: '.card, .card *',
+      preventOnFilter: true,
+      delay: 80,
+      delayOnTouchOnly: true,
+      touchStartThreshold: 5,
+      fallbackOnBody: true,
+      animation: 150,
+      ghostClass: 'sortable-ghost',
+      chosenClass: 'sortable-chosen',
+      onStart: ()=>{
+        if(window._dragging) return false;
+        window._dragging=true;
+        const els = groupEls();
+        catBefore = {all: idsOf(els, false), visible: idsOf(els, true)};
+      },
+      onEnd: async () => {
+        window._dragging=false;
+        const els = groupEls();
+        const order = fillSlots(catBefore ? catBefore.all : [], catBefore ? catBefore.visible : [], idsOf(els, true));
+        if(!order.length || (catBefore && order.join(',')===catBefore.all.join(','))) return;
+        try{
+          const r = await fetch('/api/categories/order', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({order: order.map(Number)})});
+          if(!r.ok) throw new Error((await safeJson(r)).detail||'排序失败');
+        }catch(e){ await showAlert(e.message||'分类排序失败'); location.reload(); }
+      }
+    });
+  }
+  function bindCards(el){
+    // el 指定单个 .cards 容器（动态创建分组后补绑）；缺省绑定全部现有容器；已绑定的跳过（幂等）
+    const containers = el ? [el] : [...document.querySelectorAll('.group .cards')];
+    containers.forEach(cards=>{
+      if(cards.__sortable) return;
+      cards.__sortable = Sortable.create(cards, {
+        group: {name:'bookmarks', pull:true, put:true},
+        handle: '.card-drag-handle',
+        delay: 80,
+        delayOnTouchOnly: true,
+        touchStartThreshold: 5,
+        fallbackOnBody: true,
+        animation: 150,
+        ghostClass: 'sortable-ghost',
+        chosenClass: 'sortable-chosen',
+        onStart: ()=>{ if(window._dragging) return false; window._dragging=true; },
+        onEnd: async (evt)=>{
+          window._dragging=false;
+          const fromGroup = evt.from.closest('.group');
+          const toGroup = evt.to.closest('.group');
+          const toCat = toGroup ? (toGroup.dataset.categoryId ? +toGroup.dataset.categoryId : null) : null;
+          const card = evt.item;
+          const bookmarkId = card.dataset.id;
+          if(fromGroup === toGroup){
+            // 组内重排：映射回全量顺序，未真改变则不提交
+            const beforeAll = (evt.from.dataset._beforeAll||'').split(',').filter(Boolean);
+            const beforeVisible = (evt.from.dataset._beforeVisible||'').split(',').filter(Boolean);
+            const order = fillSlots(beforeAll, beforeVisible, idsOf(cardEls(evt.to), true));
+            if(!order.length || order.join(',')===beforeAll.join(',')) return;
+            try{
+              const r = await fetch('/api/bookmarks/order', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({category_id: toCat, order: order.map(Number)})});
+              if(!r.ok) throw new Error((await safeJson(r)).detail||'排序失败');
+            }catch(e){ await showAlert(e.message||'书签排序失败'); location.reload(); }
+          } else {
+            // 跨组移动：按可见邻居把落点映射成目标组全量顺序里的下标
+            const now = cardEls(evt.to);
+            const pos = now.indexOf(card);
+            let beforeId=null, afterId=null;
+            for(let i=pos-1;i>=0;i--){ if(notHidden(now[i])){ beforeId=now[i].dataset.id; break; } }
+            for(let i=pos+1;i<now.length;i++){ if(notHidden(now[i])){ afterId=now[i].dataset.id; break; } }
+            const targetAll = idsOf(now, false).filter(id=> id!==bookmarkId);
+            let toIndex = targetAll.length;
+            if(beforeId!==null){ const i=targetAll.indexOf(beforeId); toIndex = i>=0 ? i+1 : 0; }
+            else if(afterId!==null){ const i=targetAll.indexOf(afterId); toIndex = i>=0 ? i : targetAll.length; }
+            try{
+              const r = await fetch('/api/bookmarks/move', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({bookmark_id:+bookmarkId, to_category_id: toCat, to_index: toIndex})});
+              if(!r.ok) throw new Error((await safeJson(r)).detail||'移动失败');
+              card.dataset.cat = toGroup ? (toGroup.dataset.name||'') : '';
+            }catch(e){ await showAlert(e.message||'书签排序失败'); location.reload(); }
+          }
+        },
+        onChoose: (evt)=>{
+          const els = cardEls(evt.from);
+          evt.from.dataset._beforeAll = idsOf(els, false).join(',');
+          evt.from.dataset._beforeVisible = idsOf(els, true).join(',');
+        }
+      });
+    });
+  }
+  bindCards();
+  // 暴露补绑入口：ensureGroup 动态创建分组后回调，为新 .cards 绑 Sortable
+  window.__bindCardsSortable = bindCards;
+})();
+{% endif %}
+</script>
+{% endblock %}

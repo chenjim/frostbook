@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}清霜书签 — 本地自托管的 LLM 智能书签分类与管理{% endblock %}
+{% block description %}清霜书签是一款本地自托管的智能书签管理工具，基于 LLM 保守分类，一键导入 Chrome/Edge/Firefox 书签，自动去重过滤，URL 秒级添加并补全标题分类，支持多用户隔离与 Docker 部署。{% endblock %}
+{% block keywords %}清霜书签,书签管理,书签分类,自动分类整理,Chrome书签导入,Firefox书签,Edge书签,LLM分类,AI语义搜索,书签语义搜索,自托管书签,书签整理,书签去重{% endblock %}
+{% block og_title %}清霜书签 — 导入即分类的自托管书签管理{% endblock %}
+{% block og_description %}基于 LLM 的本地自托管书签工具，浏览器书签一键导入、智能去重与保守分类，URL 秒级添加，数据完全私有。{% endblock %}
+{% block body %}
+<div class="landing">
+  <header class="landing-nav" role="banner">
+    <div class="landing-nav-inner">
+      <a class="landing-logo" href="/" aria-label="清霜书签 首页">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        清霜书签
+      </a>
+      <nav aria-label="主导航" style="display:flex;align-items:center;gap:8px;">
+        {% if user %}
+        <span class="user-menu-wrap" style="position:relative;">
+          <button id="landing-user-trigger" class="avatar-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="用户菜单" title="{{ user }}"><span class="avatar" aria-hidden="true">{{ user[0]|upper }}</span></button>
+          <div id="landing-user-menu" class="user-menu" role="menu" hidden>
+            <div class="user-menu-head" title="{{ user }}">{{ user }}</div>
+            <a class="user-menu-item" role="menuitem" href="/">进入导航</a>
+            {% if is_admin %}<a class="user-menu-item" role="menuitem" href="/admin">管理后台</a>{% endif %}
+            <div class="user-menu-divider"></div>
+            <form method="post" action="/logout" style="margin:0"><button class="user-menu-item danger" role="menuitem" type="submit">登出</button></form>
+          </div>
+        </span>
+        {% else %}
+        <a class="btn" href="/login">登录</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main>
+  <section class="hero" aria-labelledby="hero-heading">
+    <div class="hero-inner">
+      <div class="hero-badge">✦ 基于 LLM · 本地自托管 · 多用户隔离 · 数据私有</div>
+      <h1 id="hero-heading" class="hero-title">清霜书签<br><span class="grad">导入即分类，告别手动整理</span></h1>
+      <p class="hero-lead">一键导入 <strong>Chrome / Edge / Firefox</strong> 书签，LLM <strong>保守分类</strong>保留你的原有结构；<br class="br">只填 URL 也能<strong>秒级添加</strong>并自动补全标题与分类。</p>
+      <div class="hero-preview" aria-hidden="true">
+        <img src="/static/img/book-prview.jpg" alt="清霜书签 界面截图" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <section class="features-grid" aria-labelledby="features-heading">
+    <h2 id="features-heading" class="sr-only">核心功能</h2>
+    <article class="feat">
+      <div class="feat-icon" aria-hidden="true">⇅</div>
+      <h3>一键导入 · 智能去重</h3>
+      <p>支持 HTML (Netscape) / JSON，自动过滤 <code>javascript:</code> 等无用链接，同 URL 去重，保留原文件夹分类。</p>
+    </article>
+    <article class="feat">
+      <div class="feat-icon" aria-hidden="true">✦</div>
+      <h3>LLM 保守分类</h3>
+      <p>优先沿用现有分类，无法归类时才新建；分批归一化合并同义，避免大规模重组超出预期。</p>
+    </article>
+    <article class="feat">
+      <div class="feat-icon" aria-hidden="true">☰</div>
+      <h3>自动分类整理</h3>
+      <p>一键触发全量重分类：LLM 分析全部书签推荐分类方案，可编辑增删后确认，后台重新归类，整理过程不丢书签。</p>
+    </article>
+    <article class="feat">
+      <div class="feat-icon" aria-hidden="true">⚡</div>
+      <h3>只填 URL 秒级添加</h3>
+      <p>先用域名占位秒回，后台抓正文 + LLM 补全标题与分类，支持 favicon 本地缓存与代理。</p>
+    </article>
+    <article class="feat">
+      <div class="feat-icon" aria-hidden="true">🔒</div>
+      <h3>多用户隔离 · 私有部署</h3>
+      <p>邮箱验证码登录，数据按用户隔离；SQLite 单文件，Docker 一键自托管，数据在你手里。</p>
+    </article>
+    <article class="feat">
+      <div class="feat-icon" aria-hidden="true">↗</div>
+      <h3>导出闭环 · 无损迁移</h3>
+      <p>导出 HTML / JSON 含分类与图标，与导入格式完全闭环，支持备份与迁移。</p>
+    </article>
+    <article class="feat">
+      <div class="feat-icon" aria-hidden="true">🔍</div>
+      <h3>AI 语义搜索</h3>
+      <p>用自然语言描述想找的内容，embedding 向量 + 本地余弦匹配语义相关书签，与拼音即时过滤同屏并存，向量只存本地库。</p>
+    </article>
+    <article class="feat">
+      <div class="feat-icon" aria-hidden="true">◐</div>
+      <h3>极简 · 双主题 · 秒搜</h3>
+      <p>服务端渲染无构建，跟随系统亮暗主题，标题 / URL 即时过滤，分组卡片悬浮显示 URL。</p>
+    </article>
+    <article class="feat">
+      <div class="feat-icon" aria-hidden="true">✓</div>
+      <h3>死链检测 · 回收站保护</h3>
+      <p>一键扫描全部书签找出失效链接并集中列出；删除先进回收站，30 天内可完整还原，误删不慌。</p>
+    </article>
+  </section>
+
+  <section class="faq" aria-labelledby="faq-heading">
+    <h2 id="faq-heading">常见问题</h2>
+    <details><summary>与浏览器自带书签有何区别？</summary><p>浏览器仅按文件夹存放，本工具在保留原分类的基础上，用 LLM 对未分类书签保守归类，并支持语义搜索与去重。</p></details>
+    <details><summary>数据是否上传云端？</summary><p>完全本地自托管，书签与图标均存于你的服务器 / Docker 卷，仅 LLM 调用走你配置的 API。</p></details>
+    <details><summary>支持哪些导入格式？</summary><p>Chrome / Edge / Firefox 导出的 HTML (Netscape) 与本工具导出的 JSON，单文件 ≤1MB。</p></details>
+    <details><summary>书签越堆越乱，能一键重新整理吗？</summary><p>可以，「自动分类整理」会分析全部书签标题，LLM 推荐新分类方案，你确认或编辑后一键重新分类，整理前的分类结构在完成前不会被清空。</p></details>
+  </section>
+  </main>
+
+  <footer class="landing-foot muted">本地自托管 · 数据在你手里 · 轻量极简 · <a href="/sitemap.xml">站点地图</a> · <a href="/robots.txt">robots</a></footer>
+</div>
+{% if user %}<script>
+(function(){
+  const t=document.getElementById('landing-user-trigger'), m=document.getElementById('landing-user-menu');
+  if(!t||!m) return;
+  const open=()=>{m.hidden=false;t.setAttribute('aria-expanded','true')}, close=()=>{m.hidden=true;t.setAttribute('aria-expanded','false')};
+  t.addEventListener('click',e=>{e.stopPropagation();m.hidden?open():close()});
+  document.addEventListener('click',e=>{if(!m.hidden&&!m.contains(e.target)&&e.target!==t) close()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!m.hidden) close()});
+})();
+</script>{% endif %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {"@type": "Question", "name": "与浏览器自带书签有何区别？", "acceptedAnswer": {"@type": "Answer", "text": "浏览器仅按文件夹存放，本工具保留原分类并用 LLM 对未分类保守归类，支持搜索与去重。"}},
+    {"@type": "Question", "name": "数据是否上传云端？", "acceptedAnswer": {"@type": "Answer", "text": "完全本地自托管，仅 LLM 调用走用户配置的 API。"}},
+    {"@type": "Question", "name": "支持哪些导入格式？", "acceptedAnswer": {"@type": "Answer", "text": "Chrome/Edge/Firefox 的 HTML 与本工具 JSON，单文件 ≤1MB。"}},
+    {"@type": "Question", "name": "书签越堆越乱，能一键重新整理吗？", "acceptedAnswer": {"@type": "Answer", "text": "可以，自动分类整理会用 LLM 分析全部书签生成新分类方案，确认后一键重新分类，整理过程中原分类不会被提前清空。"}}
+  ]
+}
+</script>
+{% endblock %}

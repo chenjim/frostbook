@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<title>管理后台 — 清霜书签</title>
+<script>try{var s=localStorage.getItem("theme");var p=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var t=s==="dark"||s==="light"?s:p;document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/static/style.css?v=20260904">
+<script src="/static/theme.js?v=20260904"></script>
+<style>
+:root { --content-max: 900px; }
+body { background: var(--bg); color: var(--text); margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+.admin-nav { display: flex; align-items: center; justify-content: space-between; }
+.admin-nav .user { color: var(--muted); font-size: 13px; }
+.admin-wrap { max-width: var(--content-max); margin: 28px auto 60px; padding: 0 20px; }
+.admin-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+.admin-title { font-size: 22px; margin: 0; font-weight: 700; }
+.admin-sub { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+
+/* 统计卡片 */
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+.stat { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.stat b { display: block; font-size: 24px; line-height: 1.1; }
+.stat span { color: var(--muted); font-size: 12px; }
+.stat.warn b { color: var(--accent); }
+
+/* 用户列表卡片 */
+.user-list { display: flex; flex-direction: column; gap: 10px; }
+.user-card {
+  background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  transition: border-color .15s;
+}
+.user-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.user-avatar {
+  width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
+  display: grid; place-items: center; font-weight: 600; font-size: 16px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.user-main { flex: 1; min-width: 180px; }
+.user-email { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.user-meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.user-meta .sep { margin: 0 6px; opacity: .5; }
+.user-counts { display: flex; gap: 16px; font-size: 12px; color: var(--muted); text-align: center; flex-shrink: 0; }
+.user-counts b { display: block; font-size: 16px; color: var(--text); }
+.user-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+/* 徽章 */
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 500; line-height: 1.5; }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge-ok { color: #2da44e; background: color-mix(in srgb, #2da44e 12%, transparent); }
+.badge-warn { color: #bf8700; background: color-mix(in srgb, #bf8700 12%, transparent); }
+.badge-danger { color: #cf222e; background: color-mix(in srgb, #cf222e 12%, transparent); }
+.badge-admin { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.badge-admin::before { display: none; }
+
+/* 按钮 */
+.btn-sm { padding: 4px 12px; font-size: 13px; border-radius: 6px; }
+.btn-danger { color: #cf222e; border-color: color-mix(in srgb, #cf222e 45%, var(--border)); }
+.btn-danger:hover { border-color: #cf222e; background: color-mix(in srgb, #cf222e 8%, transparent); }
+.btn:disabled, .btn[disabled] { opacity: .5; cursor: not-allowed; }
+.user-actions .btn:not(:disabled):hover { transform: translateY(-1px); }
+
+.foot-note { color: var(--muted); font-size: 12px; margin-top: 20px; text-align: center; }
+@media (max-width: 640px) {
+  .stats { grid-template-columns: 1fr 1fr; }
+  .user-counts { gap: 10px; }
+}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner admin-nav">
+    <a class="brand" href="/">清霜书签</a>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span class="user">{{ user }}</span>
+      <a href="/" class="btn btn-sm">返回导航</a>
+    </div>
+  </div>
+</div>
+
+<div class="admin-wrap">
+  <div class="admin-head">
+    <div>
+      <h1 class="admin-title">用户管理</h1>
+      <p class="admin-sub">查看与管理全部注册账号，禁用或删除后该账号立即无法登录。</p>
+    </div>
+  </div>
+
+  {% set total = users|length %}
+  {% set admins = users|selectattr("is_admin")|list|length %}
+  {% set disabled = users|selectattr("disabled")|list|length %}
+  <div class="stats">
+    <div class="stat"><b>{{ total }}</b><span>总用户</span></div>
+    <div class="stat warn"><b>{{ admins }}</b><span>管理员</span></div>
+    <div class="stat"><b>{{ disabled }}</b><span>禁用 / 已删除</span></div>
+  </div>
+
+  <div class="user-list">
+    {% for u in users %}
+    <div class="user-card" data-id="{{ u.id }}" data-email="{{ u.email }}" data-deleted="{{ '1' if u.deleted_at else '' }}">
+      <div class="user-avatar">{{ u.email[0]|upper }}</div>
+      <div class="user-main">
+        <div class="user-email">
+          {{ u.email }}
+          {% if u.id == me_id %}<span class="badge badge-admin">我</span>{% endif %}
+          {% if u.is_admin %}<span class="badge badge-admin">管理员</span>{% endif %}
+        </div>
+        <div class="user-meta">
+          注册于 {{ u.created_at[:10] if u.created_at else '—' }}
+          <span class="sep">·</span>
+          {% if u.deleted_at %}
+            <span class="badge badge-danger">已删除</span>
+          {% elif u.disabled %}
+            <span class="badge badge-warn">已禁用</span>
+          {% else %}
+            <span class="badge badge-ok">正常</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="user-counts">
+        <span><b>{{ u.bookmarks }}</b>书签</span>
+        <span><b>{{ u.categories }}</b>分类</span>
+      </div>
+      <div class="user-actions">
+        {% if u.deleted_at %}
+          <span class="btn btn-sm" disabled>不可恢复</span>
+        {% elif u.id == me_id %}
+          <span class="btn btn-sm" disabled>—</span>
+        {% else %}
+          <button type="button" class="btn btn-sm" data-action="toggle">{{ '启用' if u.disabled else '禁用' }}</button>
+          <button type="button" class="btn btn-sm btn-danger" data-action="delete">删除</button>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <p class="muted" style="text-align:center;padding:40px 0;">暂无用户</p>
+    {% endfor %}
+  </div>
+
+  <p class="foot-note">删除为物理删除：账号及全部书签/分类数据将被永久清除，邮箱可重新注册，不可恢复。</p>
+</div>
+
+<div id="confirm" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="confirm-title"></h3><button class="modal-close" id="confirm-x" type="button" aria-label="关闭">✕</button></div>
+    <p id="confirm-desc" class="muted"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="confirm-cancel">取消</button>
+      <button type="button" class="btn btn-danger" id="confirm-ok">确认</button>
+    </div>
+  </div>
+</div>
+
+<script>
+document.querySelectorAll('button[data-action]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const card = btn.closest('.user-card');
+    const id = card.dataset.id, email = card.dataset.email;
+    const action = btn.dataset.action;
+    const act = async () => {
+      const method = action === 'toggle' ? 'POST' : 'DELETE';
+      try {
+        const r = await fetch('/admin/api/users/' + id + (action === 'toggle' ? '/toggle' : ''), {method});
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) { showAlert(j.detail || '操作失败'); return; }
+      } catch (e) { showAlert('操作失败'); return; }
+      location.reload();
+    };
+    if (action === 'toggle') {
+      const disabling = btn.textContent.trim() === '禁用';
+      showConfirm({
+        title: disabling ? '禁用账号？' : '启用账号？',
+        desc: disabling
+          ? '禁用后该账号将无法登录，已登录会话立即失效。'
+          : '启用后该账号可正常登录。',
+        okText: disabling ? '禁用' : '启用', variant: disabling ? 'danger' : 'normal', onOk: act,
+      });
+    } else {
+      showConfirm({
+        title: '删除账号？', okText: '继续', variant: 'danger',
+        desc: '将永久删除 ' + email + ' 的账号及其全部书签/分类数据，不可恢复。',
+        onOk: () => showConfirm({
+          title: '再次确认：删除账号', okText: '永久删除', variant: 'danger',
+          desc: '删除后该邮箱可重新注册，确定永久删除吗？',
+          onOk: act,
+        }),
+      });
+    }
+  });
+});
+function showConfirm({title, desc, okText, variant='normal', onOk}) {
+  const m = document.getElementById('confirm');
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-desc').textContent = desc || '';
+  const ok = document.getElementById('confirm-ok');
+  ok.textContent = okText || '确认';
+  ok.classList.toggle('btn-danger', variant === 'danger');
+  m.style.display = 'flex';
+  const close = () => { m.style.display = 'none'; ok.onclick = null; document.getElementById('confirm-cancel').onclick = null; document.getElementById('confirm-x').onclick = null; };
+  document.getElementById('confirm-cancel').onclick = close;
+  document.getElementById('confirm-x').onclick = close;
+  ok.onclick = () => { close(); onOk(); };
+}
+function showAlert(msg, title='提示') {
+  const m = document.getElementById('confirm');
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-desc').textContent = msg || '';
+  const ok = document.getElementById('confirm-ok');
+  const cancel = document.getElementById('confirm-cancel');
+  ok.textContent = '知道了';
+  ok.classList.remove('btn-danger');
+  cancel.style.display = 'none';
+  m.style.display = 'flex';
+  const close = () => { m.style.display = 'none'; cancel.style.display = ''; ok.onclick = null; document.getElementById('confirm-x').onclick = null; };
+  document.getElementById('confirm-x').onclick = close;
+  ok.onclick = close;
+}
+</script>
+</body>
+</html>
